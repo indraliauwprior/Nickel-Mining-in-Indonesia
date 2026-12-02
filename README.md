@@ -7,3 +7,13 @@ The results of my dissertation research for my MSc in Local Economic Development
 Nightlight and built probability acted as a proxy for sparse economic data. The results are indicative of a fundamental difference between mining and smelting. Mining activities are more easily classed as enclaves but advanced industrial smelting is more reliant on inputs from the local economy, these inputs are dependent on a level of specialisation. 
 
 ![Maluku NTL Map](images/Maluku.png)
+
+#### Data
+
+Four satellite and two nickel related data sources were used in the research. The unavailability of granular economic data resulted in satellite data acting as proxy. Nightlight (NTL) as an economic proxy has already been used extensively in the spatial economic literature. Remote sense built probability has more recently come into fashion as an additional economic proxy, the research utilises this data as a form of comparison with NTL data. 
+
+![Data Sources Table](images/Data%20Sources.png)
+
+#### Methodology
+
+To analyse the impact of the policy, I implemented a difference in difference quasi-experiment, with a constructed spatial plane of hexagonal grids.
