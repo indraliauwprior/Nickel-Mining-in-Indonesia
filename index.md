@@ -1,18 +1,15 @@
 ---
+layout: default
 title: "Does Processing Create Local Growth? Satellite Evidence from Indonesian Nickel, 2000–2025"
-author: "Indra Liauw-Prior"
-output:
-  md_document:
-    variant: gfm
-    preserve_yaml: true
 ---
 
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
-```
+# Does Processing Create Local Growth?
+
+### Satellite Evidence from Indonesian Nickel, 2000–2025
 
 **Indra Liauw-Prior** · Spatial Economist · MSc Local Economic Development, LSE
-[CV](LINK) · [LinkedIn](https://www.linkedin.com/in/indra-liauw-prior-1a2b3c/) · [GitHub](https://github.com/indraliauwprior) · indraliauwprior@gmail.com
+
+[CV](LINK) · [LinkedIn](https://www.linkedin.com/in/indra-liauw-prior-1a2b3c) · [Portfolio home](https://indraliauwprior.github.io/) · [GitHub](https://github.com/indraliauwprior) · [Email](mailto:indraliauwprior@gmail.com)
 
 *MSc dissertation, London School of Economics. Awarded a Distinction.*
 
