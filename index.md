@@ -51,7 +51,7 @@ I build a hexagonal grid of 117,346 cells [add cell size] and keep the 22,292 ce
 
 - **Policy-period difference-in-differences.** Compares mining zones with non-mining areas across the 2009 announcement, the 2014 ban, the 2017 relaxation and the 2020 reimposition. Estimated with both OLS and PPML.
 - **Distance bands.** Measures how each outcome decays with distance from smelters and from mining concessions, to compare their spatial structure.
-- **Staggered event study.** Aligns treatment with each smelter's commissioning date, which ranges from 2015 to 2020. I use the Sun and Abraham (2021) estimator, because standard two-way fixed effects can be biased when treatment timing is staggered. [Confirm this is the estimator you used.]
+- **Staggered event study.** Aligns treatment with each smelter's commissioning date, which ranges from 2015 to 2020. I use the Callaway & Sant'Anna (2021) estimator, because standard two-way fixed effects can be biased when treatment timing is staggered.
 - **Placebo.** Repeats the clearance analysis outside mining zones.
 
 ---
