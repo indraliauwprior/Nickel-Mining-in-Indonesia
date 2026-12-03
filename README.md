@@ -16,4 +16,8 @@ Four satellite and two nickel related data sources were used in the research. Th
 
 #### Methodology
 
-To analyse the impact of the policy, I implemented a difference in difference quasi-experiment, with a constructed spatial plane of hexagonal grids.
+To analyse the impact of the policy, I implemented a difference in difference quasi-experiment, with a constructed spatial plane of hexagonal grids. The final grid structure included 117346 pixels, that was limited to 50km from each smelter resulting in 22292 pixels. 
+
+Four outcomes were tracked over various policy periods, deforestation, nightlight output, and built probability. Nightlight output was further examined with a staggered difference in difference based on smelter commissioning dates.
+[Staggered difference in difference](images/Sunabrplot.png)
+
