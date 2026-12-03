@@ -24,7 +24,8 @@ Indonesia's nickel ore export ban was meant to move processing onshore and build
 3. **Local activity follows smelter commissioning, not policy dates.** Aligned to commissioning, the event study shows a flat pre-period and steady growth afterwards. The ban worked through the facilities it induced, which explains why its local effects appear late and uneven.
 
 ![Night-time light around nickel smelters, Maluku](images/Maluku.png)
-*Night-time light intensity around nickel smelters in Maluku. [Add years shown and what the colour scale means.]*
+
+*Night-time light intensity around nickel smelters in Maluku 2013-2025*
 
 ---
 
@@ -68,7 +69,8 @@ Light and construction both decline steadily with distance from smelters: light 
 ### Activity tracks commissioning
 
 ![Staggered difference-in-differences event study](images/DID.png)
-*Event study aligned to smelter commissioning. [Add one line: what the y-axis measures and what the confidence bands show.]*
+
+*Event study aligned to smelter commissioning.*
 
 Aligned to commissioning, the pre-period is flat and growth is steady afterwards. An event study aligned to the 2020 reimposition shows no significant increase. That is consistent with the commissioning result: smelters opened at different times between 2015 and 2020, so a single policy date averages across facilities at different stages.
 
