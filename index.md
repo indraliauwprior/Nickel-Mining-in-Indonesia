@@ -71,9 +71,9 @@ Mining clearance is forest loss inside a concession boundary, and non-mining cle
 
 The main estimator is Poisson pseudo-maximum likelihood (PPML), because most cells are zero in most years and PPML handles that well (Santos Silva and Tenreyro, 2011). I report OLS on asinh-transformed outcomes as a check on direction and significance. Every model has kabupaten (district) and year fixed effects, and standard errors are clustered by smelter cluster.
 
-```math
-E[Y_{it}] = \exp(\beta_1 \ln \text{dist\_smelter}_i + \beta_2 \ln \text{dist\_mine}_i + \mu_d + \tau_t)
-```math
+$$
+E[Y_{it}] = \exp(\beta_1 \ln \text{distsmelter}_i + \beta_2 \ln \text{distmine}_i + \mu_d + \tau_t)
+$$
 
 On top of the baseline gradient, I ran four designs:
 
