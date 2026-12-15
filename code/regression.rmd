@@ -1,0 +1,614 @@
+# - 
+# First setting up for each table Outputs
+# Prepare a function that automatically changes table output with variable names to more readable outputs
+# -
+
+library(tidyverse); library(fixest); library(modelsummary)
+
+DAT      <- full_panel_og_noncore     # main panel
+PN       <- panel_ntl                 # night-lights panel
+PB       <- panel_built               # Dynamic World panel
+DMIN     <- "log_dist_active"         # concession-distance variable name
+COMMISS  <- "comission_year"        # cluster commissioning year column
+NTL_FULL <- try(panel_ntl_unrestricted, silent = TRUE)   # pre-catchment NTL panel
+ 
+OUT <- ".html" 
+
+dir.create("tables",  showWarnings = FALSE)
+dir.create("figures", showWarnings = FALSE)
+CL <- ~CLUSTER_ID
+G  <- n_distinct(DAT$CLUSTER_ID)
+theme_set(theme_minimal(base_size = 11))
+STARS <- c("+" = .1, "*" = .05, "**" = .01, "***" = .001)
+ 
+LOG <- character()
+say <- function(...) { s <- paste0(...); message(s); LOG <<- c(LOG, s) }
+cap <- function(x) paste(capture.output(x), collapse = "\n")
+ 
+rn <- function(x) {
+  x |> str_replace_all("period_full::", "") |>
+    str_replace_all("smelt_band::", "") |>
+    str_replace_all("log_dist_smelt", "Dist. smelter") |>
+    str_replace_all("log_dist_active|log_dist_mine", "Dist. mine") |>
+    str_replace_all("pre_announce", "pre-2009") |>
+    str_replace_all("anticipation", "2009-13") |>
+    str_replace_all("ban2_matched", "2020-22") |>
+    str_replace_all("ban2_late", "2023-25") |>
+    str_replace_all("ban1", "2014-16") |>
+    str_replace_all("relaxation", "2017-19") |>
+    str_replace_all("year_c|year", "Year") |>
+    str_replace_all(":", " x ")
+}
+GM <- tribble(~raw, ~clean, ~fmt, "nobs", "Observations", 0, "wr2", "Within R2", 3)
+
+tab <- function(models, file, title, notes) {
+  try(modelsummary(compact(models), stars = STARS, coef_rename = rn, gof_map = GM,
+                   title = title, notes = notes,
+                   output = paste0("tables/", file, OUT)), silent = TRUE)
+}
+pct  <- function(b) (2^b - 1) * 100          # % change per doubling of distance
+safe <- function(e) try(e, silent = TRUE)
+
+# -
+# Correction due to small amount of clusters
+# Fepois uses Z values when reporting, so to use PPML we want to have a more conservative inference by calculating
+# G-1 instead of pure z values.
+# ci_t() recalculates the intervals and p values with t(G-1)
+# wald_g recomputes joint tests against F(q, G-1)
+# These are then reported with every fepois result
+# -
+
+TCRIT <- qt(0.975, G - 1)
+say("Few-cluster critical value t(", G-1, ") = ", round(TCRIT, 3),
+    "   (normal would be 1.960)")
+ 
+ci_t <- function(m, label = "") {
+  if (inherits(m, "try-error") || is.null(m)) return(NULL)
+  ct <- safe(as.data.frame(coeftable(m)))
+  if (inherits(ct, "try-error")) return(NULL)
+  est <- ct[[1]]; se <- ct[[2]]
+  tibble(model = label, term = rownames(ct),
+         estimate = round(est, 4), se = round(se, 4),
+         lo_t = round(est - TCRIT*se, 4), hi_t = round(est + TCRIT*se, 4),
+         p_t  = round(2*pt(-abs(est/se), G - 1), 4),
+         p_normal_reported = round(2*pnorm(-abs(est/se)), 4))
+}
+ 
+wald_g <- function(m, pattern, label = "") {
+  if (inherits(m, "try-error") || is.null(m)) return(NULL)
+  w <- safe(wald(m, pattern, print = FALSE))
+  if (inherits(w, "try-error")) return(NULL)
+  tibble(model = label, q = w$df1, F = round(w$stat, 4),
+         p_reported = signif(w$p, 4),
+         p_fewcluster = signif(pf(w$stat, w$df1, G - 1, lower.tail = FALSE), 4),
+         crit_F = round(qf(0.95, w$df1, G - 1), 3),
+         rejects_5pct = w$stat > qf(0.95, w$df1, G - 1))
+}
+ 
+# -
+# Moving on to main tables in the paper 
+# -
+
+# -
+Baseline distance gradients: testing whether industrial activity is based around smelter/mining sites 
+# -
+
+GHSL_YRS <- c(2000, 2005, 2015, 2020)      # 2010 straddles announcement; 2025 projected
+ 
+t1_clr  <- safe(fepois(mining_ha ~ log_dist_smelt | NAME_2F + year, vcov = CL, data = DAT))
+t1_ghsl <- safe(fepois(as.formula(paste0("built_surface_ha ~ log_dist_smelt + ", DMIN,
+                                         " | NAME_2F + year")),
+                       vcov = CL, data = DAT |> filter(year %in% GHSL_YRS)))
+t1_ntl  <- safe(fepois(as.formula(paste0("ntl ~ log_dist_smelt + ", DMIN,
+                                         " | NAME_2F + year")), vcov = CL, data = PN))
+t1_dw   <- safe(fepois(as.formula(paste0("built_prob ~ log_dist_smelt + ", DMIN,
+                                         " | NAME_2F + year")), vcov = CL, data = PB))
+ 
+tab(list("Clearance" = t1_clr, "Built-up surface" = t1_ghsl,
+         "Night lights" = t1_ntl, "Built-up prob." = t1_dw), "T1",
+    "Table 1: Baseline distance gradients",
+    paste("PPML with kabupaten and year fixed effects; SEs clustered on smelter cluster.",
+          "Coefficients on log distance are elasticities.",
+          "Sample excludes cells within 1km of a facility and beyond the 50km catchment.",
+          "Concession distance is omitted from the clearance column because mining-zone",
+          "clearance is defined within a buffer around concessions. Built-up surface is",
+          "observed at four epochs (2000, 2005, 2015, 2020). Transformed linear",
+          "companions in Appendix A1."))
+
+t1_ci <- bind_rows(ci_t(t1_clr,"Clearance"), ci_t(t1_ghsl,"Built-up surface"),
+                   ci_t(t1_ntl,"Night lights"), ci_t(t1_dw,"Built-up prob."))
+say(cap(t1_ci))
+say("\nElasticities, percent per doubling, with t(G-1) bounds:")
+say(cap(t1_ci |> filter(term == "log_dist_smelt") |>
+          transmute(model, estimate,
+                    pct = sprintf("%+.1f%%", pct(estimate)),
+                    ci  = sprintf("[%+.1f%%, %+.1f%%]", pct(lo_t), pct(hi_t)),
+                    p_t)))
+
+# -
+# Table 2: Policy timing clearance. 
+# Asking whether the gradients differ around policy changes
+# Most notably the 2014 Nickel export ban
+# -
+
+DAT <- DAT |> mutate(year_c = year - 2009)
+ 
+t2_ep  <- safe(fepois(mining_ha ~ log_dist_smelt +
+                        log_dist_smelt:i(period_full, ref = "pre_announce")
+                      | NAME_2F + year, vcov = CL, data = DAT))
+t2_ols <- safe(feols(asinh(mining_ha) ~ log_dist_smelt +
+                       log_dist_smelt:i(period_full, ref = "pre_announce")
+                     | NAME_2F + year, vcov = CL, data = DAT))
+t2_pre    <- safe(feols(asinh(mining_ha) ~ log_dist_smelt * year_c | NAME_2F,
+                        vcov = CL, data = DAT |> filter(year <= 2008)))
+t2_ant    <- safe(feols(asinh(mining_ha) ~ log_dist_smelt * year_c | NAME_2F,
+                        vcov = CL, data = DAT |> filter(year %in% 2009:2013)))
+t2_pre_p  <- safe(fepois(mining_ha ~ log_dist_smelt * year_c | NAME_2F,
+                         vcov = CL, data = DAT |> filter(year <= 2008)))
+t2_ant_p  <- safe(fepois(mining_ha ~ log_dist_smelt * year_c | NAME_2F,
+                         vcov = CL, data = DAT |> filter(year %in% 2009:2013)))
+t2_plac   <- safe(feols(asinh(nonmining_ha) ~ log_dist_smelt * year_c | NAME_2F,
+                        vcov = CL, data = DAT |> filter(year %in% 2009:2013)))
+t2_pool   <- safe(feols(asinh(mining_ha) ~ log_dist_smelt * year_c | NAME_2F,
+                        vcov = CL, data = DAT |> filter(year < 2014)))
+ 
+tab(list("Episodes OLS" = t2_ols, "Episodes PPML" = t2_ep), "T2a",
+    "Table 2a: Distance gradient across policy episodes, clearance",
+    paste("Reference period is 2001-2008, before the passage of Law No. 4/2009.",
+          "Interactions are deviations from the pre-announcement gradient; the gradient",
+          "in each period is the sum of the baseline coefficient and the interaction."))
+ 
+tab(list("2001-13 OLS" = t2_pool, "2001-08 OLS" = t2_pre, "2001-08 PPML" = t2_pre_p,
+         "2009-13 OLS" = t2_ant, "2009-13 PPML" = t2_ant_p,
+         "2009-13 placebo" = t2_plac), "T2b",
+    "Table 2b: Trend in the distance gradient, pre-treatment windows",
+    paste("Year is centred at 2009. The coefficient of interest is the interaction,",
+          "which gives the annual change in the gradient. Law No. 4/2009 legislated the",
+          "2014 prohibition five years in advance. The final column repeats the",
+          "announcement-window specification on clearance outside mining zones."))
+ 
+## The two joint tests. THESE ARE THE HEADLINE INFERENCE FOR H1.
+## Joint tests. OLS is already on t/F with G-1; PPML must be corrected.
+## Report p_fewcluster for PPML, not p_reported.
+say("\n--- Joint Wald, episodes. COMPARE p_reported WITH p_fewcluster. ---")
+say(cap(bind_rows(wald_g(t2_ols, "period_full", "Clearance OLS"),
+                  wald_g(t2_ep,  "period_full", "Clearance PPML"))))
+say("NOTE: for PPML use p_fewcluster. If it exceeds 0.05, the sentence")
+say("      'rejected under both estimators' cannot be written.")
+ 
+## Cumulative gradients: interactions are deviations, so add the base.
+if (!inherits(t2_ols,"try-error")) {
+  b <- coef(t2_ols); ix <- str_detect(names(b), "period_full")
+  say("\nCumulative gradients (OLS): base ", round(b["log_dist_smelt"],3))
+  say(cap(tibble(period = rn(names(b)[ix]), deviation = round(b[ix],3),
+                 gradient = round(b["log_dist_smelt"] + b[ix], 3))))
+}
+
+say(cap(ci_t(t2_ep, "Clearance PPML episodes")))
+
+# -
+# Table 3: Distance bands to measure activity and construction 
+# This table highlights the intensity around industrial sites and whether they contribute to economic output
+# -
+
+mk_bands <- function(d) d |>
+  mutate(smelt_band = cut(NEAR_DIST_SM, c(-Inf, 5000, 15000, 30000, 50000),
+                          labels = c("2-5km","5-15km","15-30km","30-50km")),
+         smelt_band = relevel(smelt_band, ref = "30-50km"))
+PN <- mk_bands(PN); PB <- mk_bands(PB)
+ 
+t3_ntl_p <- safe(fepois(ntl ~ log_dist_smelt +
+                          log_dist_smelt:i(period_full, ref = "relaxation")
+                        | NAME_2F + year, vcov = CL,
+                        data = PN |> filter(period_full != "anticipation")))
+t3_dw_p  <- safe(fepois(built_prob ~ log_dist_smelt +
+                          log_dist_smelt:i(period_full, ref = "relaxation")
+                        | NAME_2F + year, vcov = CL, data = PB))
+t3_ntl_b <- safe(fepois(ntl ~ i(smelt_band, ref = "30-50km") | NAME_2F + year,
+                        vcov = CL, data = PN))
+t3_dw_b  <- safe(fepois(built_prob ~ i(smelt_band, ref = "30-50km") | NAME_2F + year,
+                        vcov = CL, data = PB))
+ 
+tab(list("NTL periods" = t3_ntl_p, "Built-up prob. periods" = t3_dw_p,
+         "NTL bands" = t3_ntl_b, "Built-up prob. bands" = t3_dw_b), "T3",
+    "Table 3: Economic activity and construction around processing capacity",
+    paste("Reference period is the 2017-19 relaxation: night-lights coverage begins 2013",
+          "and built-up probability 2016, so neither has a pre-restriction baseline and",
+          "coefficients are not comparable in magnitude with Table 2. The innermost band",
+          "is 1-5km given the 1km core exclusion. Per-band cell counts in Appendix A2."))
+ 
+say("\n--- Joint Wald, T3 periods, few-cluster corrected ---")
+say(cap(bind_rows(wald_g(t3_ntl_p, "period_full", "NTL periods"),
+                  wald_g(t3_dw_p,  "period_full", "Built-up prob. periods"))))
+say("\nT3 intervals on t(G-1):")
+say(cap(bind_rows(ci_t(t3_ntl_p, "NTL periods"), ci_t(t3_dw_p, "DW periods"))))
+say("\nBand coefficients as multiples of the 30-50km reference:")
+for (nm in c("t3_ntl_b","t3_dw_b")) {
+  m <- get(nm); if (inherits(m,"try-error")) next
+  b <- coef(m); say("  ", nm, ": ", paste(sprintf("%s=%.2fx", rn(names(b)), exp(b)),
+                                          collapse = "  "))
+}
+say("\nPer-band cell counts:")
+say(cap(PN |> distinct(GRID_ID, smelt_band) |> count(smelt_band)))
+
+# -
+# Table 4: Doing a placebo test on forest clearance 
+# Asking whether clearance is directly related to the industrial regions, or simply expanding island-wide
+# -
+
+t4_plac <- safe(fepois(nonmining_ha ~ log_dist_smelt +
+                         log_dist_smelt:i(period_full, ref = "pre_announce")
+                       | NAME_2F + year, vcov = CL, data = DAT))
+t4_base <- safe(fepois(nonmining_ha ~ log_dist_smelt | NAME_2F + year,
+                       vcov = CL, data = DAT))
+ 
+tab(list("Mining clearance" = t1_clr, "Non-mining clearance" = t4_base,
+         "Non-mining, episodes" = t4_plac), "T4.a",
+    "Table 4.a: Placebo, clearance outside mining zones",
+    paste("Identical specification applied to clearance outside the mining-zone",
+          "buffer. The two measures capture clearance in different portions of the same",
+          "cell, so the comparison concerns the gradient rather than the levels."))
+ 
+say("\nPlacebo intervals on t(G-1):")
+say(cap(bind_rows(ci_t(t4_base, "Non-mining baseline"),
+                  ci_t(t4_plac, "Non-mining episodes"))))
+
+# -
+# Table 5: Staggered timing, looking at smelter commission dates and their effect on NTL 
+# -
+
+t5 <- tibble(
+  Estimator = c("Callaway & Sant'Anna (simple aggregation)"
+                ),
+  Estimate  = c(0.1205),      # <- confirm against your output
+  SE        = c(0.0306),
+  `95% CI`  = c("[0.0223, 0.2184]"),
+  Cohorts   = c(6))
+try(datasummary_df(t5, output = paste0("tables/T4", OUT),
+  title = "Table 4: Staggered-timing estimator, night-time lights",
+  notes = paste("Binary exposure (within 15km of a smelter); cohort defined by the first",
+                "commissioning year within the cluster. All cells in a cluster share a",
+                "commissioning date, so effective timing variation is limited to the",
+                "number of clusters. Outcome is inverse hyperbolic sine "
+)), silent = TRUE)
+say("T5 written from hard-coded values - CHECK THESE against your output.")
+
+# -
+# Figure creation 
+# -
+
+## F1 — event study. WHY: shows the flat pre-period visually, which is
+## more persuasive than the coefficient table. WHERE: Section 7.5.
+if (exists("agg_dynamic")) {
+  safe({
+    es <- tibble(event = agg_dynamic$egt, estimate = agg_dynamic$att.egt,
+                 se = agg_dynamic$se.egt, crit = agg_dynamic$crit.val.egt) |>
+      mutate(lo = estimate - crit*se, hi = estimate + crit*se,
+             period = if_else(event < 0, "Before", "After"))
+    ggplot(es, aes(event, estimate)) +
+      geom_hline(yintercept = 0, colour = "grey60") +
+      geom_vline(xintercept = -0.5, linetype = 2, colour = "grey40") +
+      geom_ribbon(aes(ymin = lo, ymax = hi), fill = "grey80", alpha = .5) +
+      geom_line(linewidth = .6) +
+      geom_point(aes(shape = period), size = 2) +
+      scale_shape_manual(values = c(Before = 1, After = 16), guide = "none") +
+      labs(x = "Years from smelter commissioning",
+           y = "Effect on night-time lights (asinh)",
+           caption = "Shaded: 95% simultaneous confidence band. Hollow points: pre-commissioning.")
+    ggsave("figures/F1_eventstudy.png", width = 7.5, height = 4.5, dpi = 300)
+  })
+} else say("F1 SKIPPED: agg_dynamic not in memory.")
+
+## F2 — indexed clearance trends by distance band.
+## WHY: shows whether the steepening gradient is clearance RISING near
+## smelters or FALLING far from them. The regression cannot tell you this.
+## WHERE: Section 7.1 or 7.3.
+safe({
+  DAT |>
+    mutate(band = cut(dist_smelter_m, c(-Inf,5000,15000,30000,50000),
+                      labels = c("2-5km","5-15km","15-30km","30-50km"))) |>
+    filter(!is.na(band)) |>
+    group_by(band, year) |>
+    summarise(y = mean(mining_ha, na.rm = TRUE), .groups = "drop") |>
+    group_by(band) |>
+    mutate(idx = 100 * y / mean(y[year <= 2008], na.rm = TRUE)) |>
+    ggplot(aes(year, idx, colour = band)) +
+    geom_hline(yintercept = 100, colour = "grey70") +
+    geom_vline(xintercept = c(2009,2014,2017,2020), linetype = 2, alpha = .35) +
+    geom_line(linewidth = .8) +
+    scale_colour_grey(start = .1, end = .75) +
+    labs(x = NULL, y = "Clearance (2001-08 mean = 100)", colour = "Dist. to smelter",
+         caption = "Dashed lines: Law 4/2009, ban 1, relaxation, ban 2.")
+  ggsave("figures/F2_trends.png", width = 8, height = 4.5, dpi = 300)
+})
+
+# -
+# Inline results for extra robustness 
+# -
+
+# Jackknife. WHY: with 13 clusters, standard errors cannot tell you
+## whether one cluster drives the result. This can. Replaces the wild
+## bootstrap, which is unavailable for PPML.
+jack <- function(fml, data, term = "log_dist_smelt", fun = fepois) {
+  map_dfr(unique(data$CLUSTER_ID), function(cl) {
+    m <- safe(fun(fml, vcov = CL, data = data |> filter(CLUSTER_ID != cl)))
+    tibble(dropped = as.character(cl),
+           coef = if (inherits(m,"try-error")) NA_real_ else coef(m)[term])
+  })
+}
+jk_clr <- jack(mining_ha ~ log_dist_smelt | NAME_2F + year, DAT)
+jk_ntl <- jack(ntl ~ log_dist_smelt | NAME_2F + year, PN)
+say("Jackknife clearance: [", round(min(jk_clr$coef, na.rm=TRUE),3), ", ",
+    round(max(jk_clr$coef, na.rm=TRUE),3), "]  sign stable: ",
+    all(sign(jk_clr$coef) == sign(jk_clr$coef[1]), na.rm=TRUE))
+say("Jackknife NTL:       [", round(min(jk_ntl$coef, na.rm=TRUE),3), ", ",
+    round(max(jk_ntl$coef, na.rm=TRUE),3), "]  sign stable: ",
+    all(sign(jk_ntl$coef) == sign(jk_ntl$coef[1]), na.rm=TRUE))
+
+## Correlation of the two distance measures.
+
+say("Correlation of distance measures: ",
+    round(cor(DAT$log_dist_smelt, DAT[[DMIN]], use = "complete.obs"), 3))
+ 
+## Within-kabupaten variation. WHY: justifies the fixed-effect level.
+safe({
+  cells <- DAT |> distinct(GRID_ID, NAME_2F, dist_smelter_m) |>
+    mutate(km = dist_smelter_m/1000)
+  vm <- feols(km ~ 1 | NAME_2F, data = cells)
+  say("Between-kabupaten share of distance variation: ", round(r2(vm,"r2"),3))
+  say("Within-kabupaten share (identifying):          ", round(1-r2(vm,"r2"),3))
+  sp <- cells |> group_by(NAME_2F) |>
+    summarise(n=n(), sd=sd(km), rng=max(km)-min(km), .groups="drop") |> filter(n>=10)
+  say("Median within-district range (km): ", round(median(sp$rng),1),
+      "   median SD: ", round(median(sp$sd),1),
+      "   districts: ", nrow(sp))
+})
+
+## Descriptive numbers quoted in Section 7.1.
+safe({
+  d <- DAT |> mutate(Era = case_when(year <= 2013 ~ "pre", year >= 2020 ~ "post")) |>
+    filter(!is.na(Era)) |> group_by(Era) |>
+    summarise(clr_zero = 100*mean(mining_ha == 0, na.rm=TRUE),
+              non_zero = 100*mean(nonmining_ha == 0, na.rm=TRUE),
+              ghs_zero = 100*mean(built_surface_ha == 0, na.rm=TRUE),
+              clr_mean = mean(mining_ha, na.rm=TRUE),
+              non_mean = mean(nonmining_ha, na.rm=TRUE),
+              vmr = var(mining_ha,na.rm=TRUE)/mean(mining_ha,na.rm=TRUE))
+  say("\nDescriptives by era:"); say(cap(d))
+  say("Clearance growth pre->post: ",
+      round(100*(d$clr_mean[d$Era=="post"]/d$clr_mean[d$Era=="pre"]-1),1), "%")
+  say("Non-mining growth pre->post: ",
+      round(100*(d$non_mean[d$Era=="post"]/d$non_mean[d$Era=="pre"]-1),1), "%")
+  say("NTL zero share by era:")
+  say(cap(PN |> mutate(Era = case_when(year <= 2013 ~ "pre", year >= 2020 ~ "post")) |>
+            filter(!is.na(Era)) |> group_by(Era) |>
+            summarise(zero = 100*mean(ntl == 0, na.rm = TRUE))))
+})
+
+# -
+# Extra robustness tests
+# -
+
+ROWS <- list()
+## Robustness rows use t(G-1) intervals for consistency with the main tables.
+row_of <- function(m, label, term = "log_dist_smelt") {
+  ct <- ci_t(m, label); if (is.null(ct)) return(NULL)
+  r <- ct[ct$term == term, ]; if (nrow(r) == 0) return(NULL)
+  tibble(Check = label, Coefficient = r$estimate,
+         lo = r$lo_t, hi = r$hi_t, N = nobs(m))
+}
+ROWS <- c(ROWS, list(row_of(t1_clr, "Primary (2km buffer, 50km catchment)")))
+
+
+## A3 — BUFFER WIDTH. WHY: the mining-zone definition is a researcher choice
+
+buffer_files <- c("2km"="mining_clearance_panel_2km.csv", "1km"="mining_clearance_panel_1km.csv",
+                  "5km"="mining_clearance_panel_5km.csv")
+buf <- imap(buffer_files, function(f, lab) safe({
+  d <- read_csv(file.path(f), show_col_types = FALSE) |>
+    transmute(GRID_ID, year, alt = mining_ha)
+  fepois(alt ~ log_dist_smelt | NAME_2F + year, vcov = CL,
+         data = DAT |> left_join(d, by = c("GRID_ID","year")))
+}))
+tab(c(list("0km primary" = t1_clr), buf), "A3",
+    "Appendix A3: Sensitivity to mining-zone buffer width",
+    "Clearance measured within buffers of varying width around concession polygons.")
+ROWS <- c(ROWS, imap(buf, ~ row_of(.x, paste0("Buffer ", .y))))
+
+## A5 — CATCHMENT RADIUS. WHY: 50km is a design choice
+
+catch <- map(c(10000,25000,50000), function(r)
+  safe(fepois(mining_ha ~ log_dist_smelt | NAME_2F + year, vcov = CL,
+              data = DAT |> filter(NEAR_DIST_SM <= r)))) |>
+  set_names(c("10km","25km","50km"))
+tab(catch, "A4", "Appendix A4: Sensitivity to catchment radius",
+    "Sample restricted to cells within the stated distance of the cluster centroid.")
+ROWS <- c(ROWS, imap(catch, ~ row_of(.x, paste0("Catchment ", .y))))
+
+## A6 — OUTER RING. WHY: the EMPIRICAL justification for the 50km
+## catchment.
+NTL_FULL <- full_panel_og %>%
+filter(!is.na(ntl))
+if (!inherits(NTL_FULL,"try-error")) safe({
+  NF <- NTL_FULL |> mutate(ring = cut(NEAR_DIST_SM, c(-Inf,25e3,50e3,75e3,100e3,Inf),
+                     labels = c("0-25km","25-50km","50-75km","75-100km",">100km")))
+  rings <- map(levels(NF$ring), function(r) {
+    d <- NF |> filter(ring == r)
+    if (n_distinct(d$CLUSTER_ID) < 3) return(NULL)
+    safe(fepois(ntl ~ log_dist_smelt | NAME_2F + year, vcov = CL, data = d))
+  }) |> set_names(levels(NF$ring)) |> compact()
+  tab(rings, "A13", "Appendix A13: Night-lights gradient by catchment ring",
+      paste("Each column estimates the gradient within a single ring measured from the",
+            "cluster centroid. The inconsistent relationship beyond the 50km catchment",
+            "provides the empirical justification for the 50km catchment."))
+  say("\nDistricts dominating cells beyond 50km:")
+  say(cap(NF |> filter(NEAR_DIST_SM > 50e3) |> count(NAME_2F, sort=TRUE) |> head(8)))
+}) else say("A6 SKIPPED: unrestricted NTL panel not found.")
+
+## A7 — JACKKNIFE table and figure.
+safe({
+  jk <- bind_rows(mutate(jk_clr, Outcome="Clearance"),
+                  mutate(jk_ntl, Outcome="Night-lights")) |> filter(!is.na(coef))
+  datasummary_df(
+    jk |> group_by(Outcome) |>
+      summarise(n=n(), Min=round(min(coef),3), Median=round(median(coef),3),
+                Max=round(max(coef),3),
+                `Sign stable`=all(sign(coef)==sign(coef[1])), .groups="drop"),
+    output = paste0("tables/A6", OUT),
+    title = "Appendix A6: Drop-one-cluster jackknife",
+    notes = paste("Each estimate excludes one smelter cluster in turn. Sign stability",
+                  "indicates that no single cluster drives the result."))
+  ggplot(jk, aes(reorder(dropped, coef), coef)) +
+    geom_hline(yintercept = 0, colour = "grey70") + geom_point(size = 2) +
+    facet_wrap(~Outcome, scales = "free") + coord_flip() +
+    labs(x = "Cluster excluded", y = "Coefficient on distance to smelter")
+  ggsave("figures/AF1_jackknife.png", width = 8, height = 4.5, dpi = 300)
+})
+
+## A8 — SAMPLE ROBUSTNESS. Cheks that the result is not
+## driven by a handful of extreme cells or by the most recent, revisable
+## Hansen year.
+safe({
+  flare <- PN |> slice_max(ntl, n = 20) |> distinct(GRID_ID) |> pull(GRID_ID)
+  a7 <- list(
+    "NTL, all cells"        = t1_ntl,
+    "NTL, top-20 dropped"   = safe(fepois(ntl ~ log_dist_smelt | NAME_2F + year,
+                                          vcov = CL, data = PN |> filter(!GRID_ID %in% flare))),
+    "Clearance, all years"  = t1_clr,
+    "Clearance, 2025 dropped" = safe(fepois(mining_ha ~ log_dist_smelt | NAME_2F + year,
+                                            vcov = CL, data = DAT |> filter(year < 2025))))
+  tab(a7, "A7", "Appendix A7: Sensitivity to extreme observations and the final year",
+      paste("The twenty highest night-lights cells are dropped to test whether the",
+            "gradient is driven by industrial flaring. The final Hansen year is dropped",
+            "because the most recent year is revised in subsequent releases."))
+  ROWS <<- c(ROWS, list(row_of(a7[["Clearance, 2025 dropped"]], "Excl. final Hansen year")))
+})
+
+## A1 — TRANSFORMED LINEAR COMPANIONS. WHY: PPML is the headline, but
+## reporting both shows the result is not an artefact of functional form.
+a1 <- list(
+  "Clearance" = safe(feols(asinh(mining_ha) ~ log_dist_smelt | NAME_2F + year,
+                           vcov = CL, data = DAT)),
+  "Built-up surface" = safe(feols(as.formula(paste0("asinh(built_surface_ha) ~ log_dist_smelt + ",DMIN," | NAME_2F + year")),
+                                  vcov = CL, data = DAT |> filter(year %in% GHSL_YRS))),
+  "Night lights" = safe(feols(as.formula(paste0("asinh(ntl) ~ log_dist_smelt + ",DMIN," | NAME_2F + year")),
+                              vcov = CL, data = PN)),
+  "Built-up prob." = safe(feols(as.formula(paste0("asinh(built_prob) ~ log_dist_smelt + ",DMIN," | NAME_2F + year")),
+                                vcov = CL, data = PB)))
+tab(a1, "A1", "Appendix A1: Transformed linear specifications",
+    paste("Inverse hyperbolic sine transformation estimated by OLS. Reported for sign",
+          "and significance only: coefficients are not invariant to the scaling of the",
+          "dependent variable and are not comparable in magnitude with the",
+          "exponential-mean estimates in the main text."))
+
+library(fwildclusterboot)
+B_BOOT <- min(8191, 2^G - 1)
+ 
+## ---- 1. Collect every OLS model to bootstrap ----
+ols_models <- list(
+  "Clearance, baseline"        = a1[["Clearance"]],
+  "Built-up surface, baseline" = a1[["Built-up surface"]],
+  "Night lights, baseline"     = a1[["Night lights"]],
+  "Built-up prob., baseline"   = a1[["Built-up prob."]],
+  "Clearance, episodes"        = t2_ols,
+  "Clearance, 2001-08 trend"   = t2_pre,
+  "Clearance, 2009-13 trend"   = t2_ant,
+  "Placebo, 2009-13 trend"     = t2_plac
+)
+ols_models <- ols_models[!map_lgl(ols_models,
+                                  \(x) inherits(x, "try-error") || is.null(x))]
+
+## ---- 2. Bootstrap every distance coefficient ----
+boot_one <- function(m, prm, label) {
+  bt <- try(boottest(m, param = prm, clustid = "CLUSTER_ID",
+                     B = B_BOOT, type = "webb"), silent = TRUE)
+  ct  <- as.data.frame(coeftable(m))
+  est <- ct[prm, 1]; se <- ct[prm, 2]; p_cr <- ct[prm, 4]
+  if (inherits(bt, "try-error")) {
+    tibble(Model = label, Term = prm, Estimate = round(est, 4),
+           `SE (clustered)` = round(se, 4),
+           `p (clustered)`  = round(p_cr, 4),
+           `p (bootstrap)`  = NA_real_,
+           `Bootstrap 95% CI` = "failed")
+  } else {
+    tibble(Model = label, Term = prm, Estimate = round(est, 4),
+           `SE (clustered)` = round(se, 4),
+           `p (clustered)`  = round(p_cr, 4),
+           `p (bootstrap)`  = round(bt$p_val, 4),
+           `Bootstrap 95% CI` = sprintf("[%.3f, %.3f]",
+                                        bt$conf_int[1], bt$conf_int[2]))
+  }
+}boot_tab <- imap_dfr(ols_models, function(m, label) {
+  prms <- names(coef(m))
+  prms <- prms[str_detect(prms, "log_dist")]   # skip nuisance year terms
+  map_dfr(prms, \(p) boot_one(m, p, label))
+})
+ 
+## ---- 3. Write the table ----
+boot_tab <- boot_tab |> mutate(Term = rn(Term))
+print(boot_tab, n = 50)
+ 
+datasummary_df(boot_tab,
+  output = paste0("tables/A14", OUT),
+  title = "Appendix A14: Wild cluster bootstrap inference, transformed linear specifications",
+  notes = paste0(
+    "Wild cluster bootstrap with Rademacher weights, B = ", B_BOOT,
+    ", clustered on smelter cluster. With G = ", G, " clusters there are 2^", G,
+    " = ", 2^G, " distinct sign patterns, so B is set to the maximum number of ",
+    "distinct draws and the smallest attainable p-value is approximately 1/", 2^G,
+    ". Bootstrap inference is not available for pseudo-maximum-likelihood ",
+    "estimators, so exponential-mean specifications are reported with t(G-1) ",
+    "inference in Appendix A13 instead."))
+
+
+## A10 — descriptive statistics.
+safe({
+  desc <- DAT |>
+    mutate(Era = case_when(year <= 2013 ~ "Pre-2014", year >= 2020 ~ "Post-2020")) |>
+    filter(!is.na(Era)) |> select(Era, mining_ha, nonmining_ha, built_surface_ha) |>
+    pivot_longer(-Era, names_to="Variable", values_to="y") |> filter(!is.na(y)) |>
+    group_by(Variable, Era) |>
+    summarise(N=n(), Mean=mean(y), SD=sd(y), Max=max(y),
+              `% zero`=100*mean(y==0), `Var/Mean`=var(y)/mean(y), .groups="drop") |>
+    mutate(across(where(is.numeric), \(x) round(x,2)))
+  datasummary_df(desc, output = paste0("tables/A8", OUT),
+    title = "Appendix A8: Descriptive statistics",
+    notes = "The share of zero-valued cell-years motivates the exponential-mean estimator.")
+})
+
+## A11 — sample attrition. WHY: 117,346 grid cells become 22,270.
+safe({
+  att <- tibble(Step = c("Grid cells generated","Degenerate slivers removed",
+                         "Within 50km catchment and outside 1km core","Analysis sample"),
+                Cells = c(117522, 117346, NA, n_distinct(DAT$GRID_ID)))
+  datasummary_df(att, output = paste0("tables/A9", OUT),
+                 title = "Appendix A9: Sample construction and attrition")
+})
+
+## A12 — commissioning timeline. 
+## This is the number behind "most capacity became operational after 2014".
+safe({
+  d3 <- DAT |> distinct(CLUSTER_ID, .keep_all = TRUE) |>
+    select(CLUSTER_ID, all_of(COMMISS)) |> rename(yr = all_of(COMMISS)) |>
+    filter(!is.na(yr))
+  cum <- d3 |> count(yr, name="Commissioned") |> arrange(yr) |>
+    mutate(Cumulative = cumsum(Commissioned)) |> rename(Year = yr)
+  say("\nCommissioning timeline:"); say(cap(cum))
+  for (y in c(2009,2014,2017,2020))
+    say("  operating at ", y, ": ", sum(d3$yr <= y), " of ", nrow(d3))
+  datasummary_df(cum, output = paste0("tables/A10", OUT),
+    title = "Appendix A10: Smelter cluster commissioning timeline",
+    notes = paste("Because most capacity became operational after 2014, distance to the",
+                  "nearest smelter measures proximity to prospective rather than",
+                  "operating capacity in the pre-ban period."))
+  ggplot(cum, aes(Year, Cumulative)) + geom_step(linewidth=.8) +
+    geom_vline(xintercept=c(2009,2014,2020), linetype=2, alpha=.5) +
+    labs(x=NULL, y="Cumulative operating smelter clusters",
+         caption="Dashed: Law 4/2009, ban 1 (2014), ban 2 (2020).")
+  ggsave("figures/AF2_commissioning.png", width=7, height=4, dpi=300)
+})
+
+## A2 — per-band cell counts. 
+safe(datasummary_df(PN |> distinct(GRID_ID, smelt_band) |> count(smelt_band) |>
+                      rename(Band = smelt_band, Cells = n),
+  output = paste0("tables/A2", OUT), title = "Appendix A2: Cells per distance band"))

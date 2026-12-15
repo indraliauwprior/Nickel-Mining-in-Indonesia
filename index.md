@@ -9,7 +9,7 @@ title: "Does Processing Create Local Growth? Satellite Evidence from Indonesian 
 
 **Indra Liauw-Prior** · Spatial Economist · MSc Local Economic Development, LSE
 
-[CV](LINK) · [LinkedIn](https://www.linkedin.com/in/indra-liauw-prior-1a2b3c) · [Portfolio home](https://indraliauwprior.github.io/) · [GitHub](https://github.com/indraliauwprior) · [Email](mailto:indraliauwprior@gmail.com)
+[CV](https://github.com/indraliauwprior/indraliauwprior.github.io/blob/main/CV.pdf) · [LinkedIn](https://www.linkedin.com/in/indra-liauw-prior-1a2b3c) · [Portfolio home](https://indraliauwprior.github.io/) · [GitHub](https://github.com/indraliauwprior) · [Email](mailto:indraliauwprior@gmail.com)
 
 *MSc dissertation, London School of Economics. Awarded a Distinction.*
 
@@ -152,9 +152,9 @@ ArcGIS (grid construction, DBSCAN clustering, distance calculations) · Google E
 
 ## Code and full paper
 
-- [Full dissertation (PDF)](LINK)
-- [R code: estimation, robustness checks and figures](LINK)
-- [Google Earth Engine scripts: satellite data extraction](LINK)
+- [Full dissertation (PDF)](/Dissertation%20Write%20Up.pdf)
+- [R code: estimation, robustness checks and figures](/code/regression.rmd)
+- [Google Earth Engine scripts: satellite data extraction](/code/gee_code.md)
 
 ---
 
