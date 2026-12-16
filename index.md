@@ -152,9 +152,9 @@ ArcGIS (grid construction, DBSCAN clustering, distance calculations) · Google E
 
 ## Code and full paper
 
-- [Full dissertation (PDF)](/Dissertation%20Write%20Up.pdf)
-- [R code: estimation, robustness checks and figures](/code/regression.rmd)
-- [Google Earth Engine scripts: satellite data extraction](/code/gee_code.md)
+- [Full dissertation (PDF)](https://github.com/indraliauwprior/Nickel-Mining-in-Indonesia/blob/main/Dissertation%20Write%20Up.pdf)
+- [R code: estimation, robustness checks and figures](https://github.com/indraliauwprior/Nickel-Mining-in-Indonesia/blob/main/code/regression.rmd)
+- [Google Earth Engine scripts: satellite data extraction](https://github.com/indraliauwprior/Nickel-Mining-in-Indonesia/blob/main/code/gee_code.md)
 
 ---
 
